@@ -191,10 +191,20 @@ async function submitResult(){
   console.log('[Quiz] JSON payload:',payload);
   box.textContent='Saving your result…';
   try{
-    const res=await ZOHO.CREATOR.API.invokeCustomApi(request);
-    console.log('[Quiz] <<< API RESPONSE:',JSON.stringify(res,null,2));
-    if(/success/i.test(JSON.stringify(res))){box.textContent='✓ Result saved.';}
-    else{submitted=false;box.textContent='Could not save result. Please try again.';}
+       const res=await new Promise(function(resolve,reject){
+      var done=false;
+      function onMsg(ev){
+        var d=ev.data;
+        if(!d||d.type!=='quizSaved'||ev.source!==window.parent)return;
+        done=true;window.removeEventListener('message',onMsg);
+        d.ok?resolve(d):reject(new Error(d.error||'save failed'));
+      }
+      window.addEventListener('message',onMsg);
+      window.parent.postMessage({type:'quizResult',score:pct,status:payload.status},'*');
+      setTimeout(function(){if(!done){window.removeEventListener('message',onMsg);reject(new Error('timeout'));}},15000);
+    });
+    console.log('[Quiz] saved',res);
+    box.textContent='✓ Result saved.';
   }catch(e){
     submitted=false;
     box.textContent='Could not save result. Check your connection.';
