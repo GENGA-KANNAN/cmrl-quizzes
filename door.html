@@ -69,9 +69,9 @@ let submitted = false;
 const validId=x=>/^\d{15,}$/.test(String(x||''));
 let VIDEO_ID='', LEARNER_ID='';
 const paramsReady=(async()=>{
-  const W=window.__QUIZ||{};
-  VIDEO_ID=String(W.videoId||'').trim();
-  LEARNER_ID=String(W.learnerId||'').trim();
+   const _qp=new URLSearchParams(location.search);
+  VIDEO_ID=(_qp.get('videoId')||'').replace(/\D/g,'');
+  LEARNER_ID=(_qp.get('learnerId')||'').replace(/\D/g,'');;
   console.log('[Quiz IDs]',VIDEO_ID,LEARNER_ID);
 })();
 const letters = ['A','B','C','D'];
