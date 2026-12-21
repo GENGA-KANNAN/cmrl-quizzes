@@ -70,8 +70,9 @@ const validId=x=>/^\d{15,}$/.test(String(x||''));
 let VIDEO_ID='', LEARNER_ID='';
 const paramsReady=(async()=>{
   const W=window.__QUIZ||{};
-  VIDEO_ID=String(W.videoId||'').trim();
-  LEARNER_ID=String(W.learnerId||'').trim();
+  const Q=new URLSearchParams(location.search);
+  VIDEO_ID=String(W.videoId||Q.get('videoId')||'').trim();
+  LEARNER_ID=String(W.learnerId||Q.get('learnerId')||'').trim();
   console.log('[Quiz IDs]',VIDEO_ID,LEARNER_ID);
 })();
 const letters = ['A','B','C','D'];
@@ -191,7 +192,21 @@ async function submitResult(){
   console.log('[Quiz] JSON payload:',payload);
   box.textContent='Saving your result…';
   try{
-    const res=await ZOHO.CREATOR.API.invokeCustomApi(request);
+        let res;
+    if(typeof ZOHO!=='undefined'&&ZOHO.CREATOR&&ZOHO.CREATOR.API){
+      res=await ZOHO.CREATOR.API.invokeCustomApi(request);
+    }else{
+      res=await new Promise((resolve,reject)=>{
+        const t=setTimeout(()=>{window.removeEventListener('message',h);reject(new Error('No reply from parent'));},15000);
+        function h(e){
+          if(!e.data||e.data.type!=='quizSaved')return;
+          clearTimeout(t);window.removeEventListener('message',h);
+          e.data.ok?resolve({status:'success'}):reject(new Error(e.data.error||'Save failed'));
+        }
+        window.addEventListener('message',h);
+        window.parent.postMessage({type:'quizResult',videoId:VIDEO_ID,learnerId:LEARNER_ID,score:pct,status:payload.status},'*');
+      });
+    }
     console.log('[Quiz] <<< API RESPONSE:',JSON.stringify(res,null,2));
     if(/success/i.test(JSON.stringify(res))){box.textContent='✓ Result saved.';}
     else{submitted=false;box.textContent='Could not save result. Please try again.';}
@@ -205,6 +220,20 @@ if(!document.fullscreenEnabled)$('fullscreenBtn').hidden=true;
 $('fullscreenBtn').addEventListener('click',async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await $('appWrapper').requestFullscreen();}catch{ $('fullscreenBtn').hidden=true; }});
 document.addEventListener('fullscreenchange',()=>{const active=!!document.fullscreenElement;$('fullscreenBtn').setAttribute('aria-label',active?'Exit fullscreen':'Enter fullscreen');$('fullscreenBtn').querySelector('.fullscreen-label').textContent=active?'Exit fullscreen':'Fullscreen';});
 renderQuestion();
+ window.addEventListener("message",function(e){
+ var d=e.data;
+ if(!d||d.type!=="quizResult"||e.origin!=="https://genga-kannan.github.io")return;
+ var src=e.source,idRx=/^\d{15,}$/;
+ if(!idRx.test(d.videoId)||!idRx.test(d.learnerId))return src.postMessage({type:"quizSaved",ok:false,error:"bad ids"},e.origin);
+ var payload={videoId:d.videoId,learnerId:d.learnerId,score:Math.max(0,Math.min(100,Number(d.score)||0)),status:d.status==="Pass"?"Pass":"Fail"};
+ var req={api_name:"addOrUpdateQuizResult",workspace_name:"cmrloperationaltraining",http_method:"POST",public_key:"Ag9kn8vF3vKDUX1FUVnZCneue",payload:{jsonParam:JSON.stringify(payload)}};
+ ZOHO.CREATOR.API.invokeCustomApi(req).then(function(res){
+  var ok=/success/i.test(JSON.stringify(res));
+  src.postMessage({type:"quizSaved",ok:ok,error:ok?"":JSON.stringify(res)},e.origin);
+ }).catch(function(err){
+  src.postMessage({type:"quizSaved",ok:false,error:String(err&&err.message||err)},e.origin);
+ });
+});
 </script>
 </body>
 </html>
