@@ -180,6 +180,20 @@ async function submitResult(){
   let box=$('saveStatus');
   if(!box){box=document.createElement('p');box.id='saveStatus';box.className='result-note';$('results').append(box);}
   await paramsReady;
+  const isCRS=(window.__QUIZ&&window.__QUIZ.source==='crs')||new URLSearchParams(location.search).get('source')==='crs';
+  if(isCRS){
+    /* CBT la save pannathu, CRS widget-ku score mattum anuppum */
+    const pctCrs=Math.round(score()/questions.length*100);
+    box.textContent='Sending result to CRS…';
+    window.addEventListener('message',function done(e){
+      if(e.source!==window.parent||!e.data||e.data.type!=='crsQuizSaved')return;
+      window.removeEventListener('message',done);
+      if(!e.data.ok)submitted=false;
+      box.textContent=e.data.ok?'✓ Result saved in CRS.':'Could not save result in CRS.';
+    });
+    window.parent.postMessage({type:'crsQuizResult',score:pctCrs,correct:score(),total:questions.length},'*');
+    return;
+  }
   if(!validId(VIDEO_ID)||!validId(LEARNER_ID)){
     submitted=false;
     box.textContent='Result not saved: invalid video / learner link.';
